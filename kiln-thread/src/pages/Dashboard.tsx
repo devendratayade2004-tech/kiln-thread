@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Loading, supabase, useAuth, type Order, type Product } from '../lib';
 
+const STATUSES = ['Placed', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
+const done = (status: string) => status === 'Delivered' || status === 'Cancelled';
+type TrackedOrder = Order & { status: string };
+
 export default function Dashboard() {
   const user = useAuth().session!.user;
   const [products, setProducts] = useState<Product[]>([]);
@@ -59,14 +63,23 @@ export default function Dashboard() {
 
   async function order(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const address = String(new FormData(e.currentTarget).get('address')).trim();
-    if (address.length < 10) return setMessage('Enter your full delivery address.');
+    const f = new FormData(e.currentTarget);
+    const get = (key: string) => String(f.get(key) ?? '').trim();
+    // Saved as one line of text, so the database does not need to change.
+    const address = [get('fullName'), get('phone'), get('street'), get('landmark'), get('city'), `${get('state')} - ${get('pin')}`]
+      .filter(Boolean).join(', ');
     setBusy(true);
     // Prices and totals are calculated in the database, never trusted from the browser.
     const { error } = await supabase.rpc('place_order', { cart, delivery: address });
     setBusy(false);
     setMessage(error?.message ?? 'Order placed.');
-    if (!error) { setCart({}); await load(); }
+    if (!error) { setCart({}); void load(); }
+  }
+
+  async function setStatus(id: string, status: string) {
+    const { error } = await supabase.from('orders').update({ status }).eq('id', id);
+    setMessage(error?.message ?? 'Status updated.');
+    await load();
   }
 
   if (loading) return <Loading />;
@@ -107,27 +120,49 @@ export default function Dashboard() {
         ))}
       </section>
 
-      {count > 0 && (
+      {(
         <form onSubmit={order} className="card space-y-2">
           <h2 className="font-bold">Checkout: {count} item(s), cash on delivery</h2>
           <p>Delivery is ₹99, free from ₹1,499.</p>
-          <textarea name="address" placeholder="Name, phone, address and PIN code" required />
-          <button className="btn" disabled={busy}>{busy ? 'Placing order…' : 'Place order'}</button>
+          <fieldset className="grid gap-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2">
+            <legend className="px-2 font-bold">Delivery address</legend>
+            <label>Full name<input name="fullName" autoComplete="name" maxLength={60} required /></label>
+            <label>Mobile number<input name="phone" type="tel" autoComplete="tel-national" pattern="[0-9]{10}" title="10 digits" required /></label>
+            <label className="sm:col-span-2">House number and street<input name="street" autoComplete="address-line1" maxLength={120} required /></label>
+            <label className="sm:col-span-2">Landmark (optional)<input name="landmark" autoComplete="address-line2" maxLength={80} /></label>
+            <label>City<input name="city" autoComplete="address-level2" maxLength={50} required /></label>
+            <label>State<input name="state" autoComplete="address-level1" maxLength={50} required /></label>
+            <label>PIN code<input name="pin" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" title="6 digits" required /></label>
+          </fieldset>
+          <button className="btn" disabled={busy || count === 0}>{busy ? 'Placing order…' : 'Place order'}</button>
           <button type="button" className="ml-3" onClick={() => setCart({})}>Empty cart</button>
         </form>
       )}
 
-      <section>
-        <h2 className="text-xl font-bold">{admin ? 'All orders' : 'My orders'}</h2>
-        {orders.length === 0 && <p>No orders yet.</p>}
-        {orders.map((o) => (
-          <div className="card mt-2" key={o.id}>
-            <p>{new Date(o.created_at).toLocaleDateString('en-IN')}: ₹{o.total}</p>
-            <p>{o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}</p>
-            {admin && <p>{o.address}</p>}
-          </div>
-        ))}
-      </section>
+      {(['Current', 'Previous'] as const).map((group) => {
+        const list = (orders as TrackedOrder[]).filter((o) => done(o.status) === (group === 'Previous'));
+        return (
+          <section key={group}>
+            <h2 className="text-xl font-bold">{group} orders</h2>
+            {list.length === 0 && <p>No {group.toLowerCase()} orders.</p>}
+            {list.map((o) => (
+              <div className="card mt-2 space-y-1" key={o.id}>
+                <p className="font-bold">Order #{o.id.slice(0, 8)} on {new Date(o.created_at).toLocaleDateString('en-IN')}: ₹{o.total}</p>
+                <p>{o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}</p>
+                <p className="text-sm">{o.address}</p>
+                <p>Status: <b>{o.status}</b>{o.status === 'Delivered' ? ' (received)' : o.status === 'Cancelled' ? '' : ' (not received yet)'}</p>
+                {admin && (
+                  <label className="block">Update status
+                    <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value)}>
+                      {STATUSES.map((x) => <option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            ))}
+          </section>
+        );
+      })}
     </main>
   );
 }
