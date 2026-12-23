@@ -112,7 +112,7 @@ export default function Dashboard() {
           <h2 className="font-bold">Checkout: {count} item(s), cash on delivery</h2>
           <p>Delivery is ₹99, free from ₹1,499.</p>
           <textarea name="address" placeholder="Name, phone, address and PIN code" required />
-          <button className="btn" disabled={busy}>Place order</button>
+          <button className="btn" disabled={busy}>{busy ? 'Placing order…' : 'Place order'}</button>
           <button type="button" className="ml-3" onClick={() => setCart({})}>Empty cart</button>
         </form>
       )}
