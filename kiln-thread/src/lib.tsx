@@ -8,7 +8,7 @@ if (!url || !key) throw new Error('Missing Supabase variables. See .env.example.
 // The anon key is public by design. Row Level Security protects the data.
 export const supabase = createClient(url, key);
 
-export type Product = { id: string; name: string; description: string; price: number };
+export type Product = { id: string; name: string; description: string; price: number; image_url: string | null };
 export type Order = { id: string; items: { name: string; qty: number }[]; total: number; address: string; created_at: string };
 
 const Auth = createContext<{ session: Session | null; loading: boolean }>({ session: null, loading: true });

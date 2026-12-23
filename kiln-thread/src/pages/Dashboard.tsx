@@ -33,9 +33,18 @@ export default function Dashboard() {
     const f = new FormData(el);
     const row = { name: String(f.get('name')).trim(), description: String(f.get('description')).trim(), price: Number(f.get('price')) };
     if (!row.name || !(row.price > 0)) return setMessage('Enter a name and a price above zero.');
+    const file = f.get('image') as File;
+    let image_url = editing?.image_url ?? null;
+    if (file.size > 0) {
+      if (file.size > 2 * 1024 * 1024) return setMessage('Choose an image under 2 MB.');
+      const path = `${crypto.randomUUID()}.${file.name.split('.').pop()}`;
+      const upload = await supabase.storage.from('product-images').upload(path, file);
+      if (upload.error) return setMessage(upload.error.message);
+      image_url = supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+    }
     const { error } = editing
-      ? await supabase.from('products').update(row).eq('id', editing.id)
-      : await supabase.from('products').insert(row);
+      ? await supabase.from('products').update({ ...row, image_url }).eq('id', editing.id)
+      : await supabase.from('products').insert({ ...row, image_url });
     setMessage(error?.message ?? 'Product saved.');
     if (!error) { el.reset(); setEditing(null); await load(); }
   }
@@ -77,6 +86,7 @@ export default function Dashboard() {
           <input name="name" placeholder="Name" defaultValue={editing?.name} maxLength={80} required />
           <input name="description" placeholder="Description" defaultValue={editing?.description} maxLength={300} />
           <input name="price" type="number" min="1" step="0.01" placeholder="Price (₹)" defaultValue={editing?.price} required />
+          <label className="block">Photo (under 2 MB)<input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
           <button className="btn">Save product</button>
           {editing && <button type="button" className="ml-3" onClick={() => setEditing(null)}>Cancel</button>}
         </form>
@@ -86,6 +96,9 @@ export default function Dashboard() {
         {products.length === 0 && <p>No products yet.</p>}
         {products.map((p) => (
           <article className="card space-y-2" key={p.id}>
+            {p.image_url
+              ? <img src={p.image_url} alt={p.name} loading="lazy" className="h-40 w-full rounded-lg object-cover" />
+              : <div className="grid h-40 place-items-center rounded-lg bg-slate-100 text-slate-500">No photo</div>}
             <h2 className="font-bold">{p.name}</h2><p>{p.description}</p><p>₹{p.price}</p>
             <button className="btn" onClick={() => setCart({ ...cart, [p.id]: Math.min((cart[p.id] ?? 0) + 1, 20) })}>Add to cart {cart[p.id] ? `(${cart[p.id]})` : ''}</button>
             {admin && <div className="flex gap-4"><button onClick={() => setEditing(p)}>Edit</button><button onClick={() => remove(p.id)}>Delete</button></div>}
