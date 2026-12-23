@@ -76,6 +76,7 @@ export default function Dashboard() {
     <main className="mx-auto max-w-4xl space-y-6 p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div><b>{user.email}</b><p>{admin ? 'Admin' : 'Customer'}</p></div>
+        {admin && <a className="btn" href="/admin">Manage products</a>}
         <button className="btn" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </header>
       <p role="alert" className="font-semibold">{message}</p>
